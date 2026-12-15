@@ -1,0 +1,17 @@
+[Unit]
+Description=Choose the disk encryption passphrase (Pizza Technologies OS first start)
+# Only on laptops from the public installer, until the passphrase is set
+ConditionPathExists=/etc/pizzatech/first-boot.key
+After=local-fs.target plymouth-start.service systemd-ask-password-plymouth.path
+Wants=systemd-ask-password-plymouth.path
+# Ask while the boot screen is still up, before anyone can sign in
+Before=display-manager.service systemd-user-sessions.service plymouth-quit.service plymouth-quit-wait.service getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/pizzatech/first-boot-disk-passphrase
+TimeoutSec=0
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target

@@ -19,9 +19,15 @@ a core design goal.
   colour block in `etc/xdg/kdeglobals` (between the BEGIN/END markers; don't hand-edit it).
 - `tools/get-fonts.sh` downloads Syne and Space Grotesk into `tools/fonts/` (gitignored:
   the font licence text isn't in the repo, so don't commit the font files).
-- `./make-iso.sh [--demo] [ubuntu-live-server.iso]` builds the installer ISO, downloading
-  Ubuntu Server if no ISO is given. It refuses to run while `autoinstall/autoinstall.yaml`
-  still has `CHANGE-ME` placeholders; `--demo` fills in the demo password `pizzademo`.
+- `./make-iso.sh [--public|--demo] [ubuntu-live-server.iso]` builds the installer ISO,
+  downloading Ubuntu Server if no ISO is given. Plain `./make-iso.sh` is the staff ISO and
+  refuses to run while `autoinstall/autoinstall.yaml` still has `CHANGE-ME` placeholders;
+  `--demo` fills in the demo password `pizzademo`; `--public` makes the identity step
+  interactive and has the owner choose the disk passphrase on first start
+  (`usr/lib/pizzatech/first-boot-disk-passphrase`). Only the public ISO may be published.
+- `.github/workflows/release-iso.yml` (run by hand from the Actions tab) builds the public
+  ISO and publishes it as release `v<version>` in parts under 2 GB. The website's download
+  page reads the latest release from the GitHub API.
   It bundles every package the desktop needs (cached in `dist/iso-cache/`) and appends the
   Plymouth theme to the installer's initrd so the installer boot shows the logo.
 - `./apt-repo.sh setup|add|promote|upload|pull|status` runs the signed apt repo that ships
@@ -66,7 +72,7 @@ a core design goal.
 
 ## Testing
 
-- Lint: `shellcheck build-deb.sh make-iso.sh apt-repo.sh tools/get-fonts.sh autoinstall/*.sh package/pizzatech-desktop/DEBIAN/{postinst,prerm,postrm}`
+- Lint: `shellcheck build-deb.sh make-iso.sh apt-repo.sh tools/get-fonts.sh autoinstall/*.sh package/pizzatech-desktop/DEBIAN/{postinst,prerm,postrm} package/pizzatech-desktop/usr/lib/pizzatech/*`
 - Package check: `lintian dist/*.deb` (missing changelog/copyright, the unknown `Protected`
   field and, once the apt repo is set up, `package-installs-apt-sources` are known and expected)
 - Boot splash preview on a VM with the package installed:
@@ -85,6 +91,7 @@ a core design goal.
   it writes
 - Real help-desk URL in `etc/xdg/kcm-about-distrorc` and `pizzatech-help.desktop`
 - Landscape/Intune enrolment in `late-commands`
-- First-boot service: rotate LUKS passphrase and escrow recovery key
+- Staff ISO first-boot service: rotate the shared LUKS passphrase and escrow a recovery key
+  (the public ISO already has the owner choose theirs on first start)
 - authd (Entra ID / Google) sign-in configuration
 - Android: OEM branding pack and MDM policy set once models/MDM are chosen (see android/README.md)

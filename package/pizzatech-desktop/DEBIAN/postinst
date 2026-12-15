@@ -25,6 +25,10 @@ if [ "$1" = "configure" ]; then
     # Install the Firefox snap once the laptop is online
     systemctl enable pizzatech-browser.timer >/dev/null 2>&1 || true
 
+    # Public edition: the owner chooses the disk passphrase on first start
+    # (does nothing on laptops that already have one)
+    systemctl enable pizzatech-first-boot-passphrase.service >/dev/null 2>&1 || true
+
     # Kernel hardening
     sysctl --system >/dev/null 2>&1 || true
 

@@ -90,7 +90,29 @@ sudo apt install ./dist/pizzatech-desktop_*_all.deb
 sudo reboot
 ```
 
-Make the installer ISO:
+There are three installer ISOs, all from `./make-iso.sh`:
+
+| Build | Who it's for | Passwords |
+|---|---|---|
+| `./make-iso.sh --public` | Anyone: the free download on the website | None inside. The installer asks for the owner's name, username and password; on the first start the owner chooses the disk passphrase |
+| `./make-iso.sh` | Staff laptops, fully unattended | IT's, from `autoinstall/autoinstall.yaml`. Never publish it |
+| `./make-iso.sh --demo` | Trying it out | `pizzademo` for everything. Never on real laptops |
+
+The public ISO encrypts the disk with an install passphrase that is written in
+`make-iso.sh`, so before the install finishes it swaps that for a random key that
+unlocks the disk on the first start only. On that start
+`pizzatech-first-boot-passphrase.service` asks the owner for their own passphrase,
+adds it, checks it, then removes the random key and rebuilds the initramfs without
+it. If that is interrupted it runs again next start, and the boot falls back to
+asking for a passphrase, so nobody is locked out.
+
+Releases: **Actions > Build and release the ISO > Run workflow** builds the public ISO
+on GitHub, splits it into parts under GitHub's 2 GB limit and publishes release
+`v<version>` with `SHA256SUMS`. The download page
+(https://pizzatechnologies.dpdns.org/os/download/) shows the latest release by itself.
+Bump `Version:` in `DEBIAN/control` before each release.
+
+Make the staff ISO:
 
 1. Edit `autoinstall/autoinstall.yaml` and replace every `CHANGE-ME`.
 2. Run `./make-iso.sh`. It downloads Ubuntu Server 26.04 (about 3 GB), checks it
@@ -119,7 +141,7 @@ The demo ISO uses known passwords, so never install it on a staff laptop.
    stick with `lsblk -d -o NAME,SIZE,MODEL,TRAN` (TRAN says `usb`) and use its name:
 
    ```bash
-   sudo dd if=dist/pizzatech-os-2.0.1-DEMO-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
+   sudo dd if=dist/pizzatech-os-2.1.0-DEMO-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
    ```
 
 3. Make the spare drive blank. The installer only uses a disk with no partitions,

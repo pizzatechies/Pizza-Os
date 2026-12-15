@@ -5,6 +5,7 @@ if [ "$1" = "remove" ]; then
     update-alternatives --remove default.plymouth \
         /usr/share/plymouth/themes/pizzatech/pizzatech.plymouth || true
     systemctl disable --now pizzatech-browser.timer >/dev/null 2>&1 || true
+    systemctl disable pizzatech-first-boot-passphrase.service >/dev/null 2>&1 || true
 fi
 
 exit 0

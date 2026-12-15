@@ -4,15 +4,19 @@
 # which brings the KDE Plasma desktop and the company theme. Everything comes
 # from the ISO, so installing needs no internet.
 #
-#   ./make-iso.sh --demo                     demo ISO, downloads Ubuntu for you
-#   ./make-iso.sh [ubuntu-live-server.iso]   real ISO from autoinstall/autoinstall.yaml
+#   ./make-iso.sh --public                   public ISO: each owner sets their own passwords
+#   ./make-iso.sh --demo                     demo ISO with known passwords, for trying it out
+#   ./make-iso.sh [ubuntu-live-server.iso]   staff ISO from autoinstall/autoinstall.yaml
 #
 # With no Ubuntu ISO given, it downloads Ubuntu $UBUNTU_RELEASE Server into dist/ and
 # checks it against Ubuntu's signed checksums. --demo fills in known demo passwords
 # instead of the CHANGE-ME values. Never put a demo ISO on real staff laptops.
+# --public needs no CHANGE-ME values: the installer asks for the owner's name and
+# password, and the owner chooses the disk passphrase on the first start. It
+# holds no secrets, so it is the one to publish for download.
 # Downloaded Ubuntu packages are kept in dist/iso-cache/ for the next build.
 #
-# Output: dist/pizzatech-os-<version>[-DEMO]-amd64.iso
+# Output: dist/pizzatech-os-<version>[-DEMO|-STAFF]-amd64.iso (public: no suffix)
 # Needs:  sudo apt install xorriso squashfs-tools apt-utils dpkg-dev binutils curl openssl gpgv cpio
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -23,14 +27,19 @@ UBUNTU_URL=https://releases.ubuntu.com/$UBUNTU_RELEASE
 UBUNTU_KEYRING=/usr/share/keyrings/ubuntu-archive-keyring.gpg   # includes the CD image key
 ARCHIVE=http://archive.ubuntu.com/ubuntu
 DEMO_PASSWORD=pizzademo
+# Encrypts the disk during a public install only. It is published here, so
+# install-pizzatech.sh removes it from the disk before the install finishes.
+PUBLIC_INSTALL_PASSPHRASE=pizzatech-public-install
 
 die() { echo "make-iso: $*" >&2; exit 1; }
 
 demo=0
+public=0
 src=""
 for arg in "$@"; do
     case $arg in
         --demo) demo=1 ;;
+        --public) public=1 ;;
         -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) die "unknown option $arg" ;;
         *) src=$arg ;;
@@ -46,6 +55,16 @@ done
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 cp autoinstall/autoinstall.yaml "$WORK/autoinstall.yaml"
+[ "$demo$public" = 11 ] && die "choose --demo or --public, not both"
+if [ "$public" = 1 ]; then
+    # No preset account: the installer's profile screen asks the owner
+    sed -i -e '/^  identity:/,/^    password:/d' \
+           -e 's|^  interactive-sections: \[\].*|  interactive-sections: [identity]   # the owner types their name and password|' \
+           -e "s|\"CHANGE-ME-initial-disk-passphrase\"|\"$PUBLIC_INSTALL_PASSPHRASE\"|" "$WORK/autoinstall.yaml"
+    grep -q 'interactive-sections: \[identity\]' "$WORK/autoinstall.yaml" ||
+        die "could not make the identity section interactive"
+    printf '%s' "$PUBLIC_INSTALL_PASSPHRASE" > "$WORK/public-install-passphrase"
+fi
 if [ "$demo" = 1 ]; then
     hash=$(openssl passwd -6 "$DEMO_PASSWORD")
     sed -i -e "s|\"\\\$6\\\$CHANGE-ME[^\"]*\"|\"$hash\"|" \
@@ -53,7 +72,7 @@ if [ "$demo" = 1 ]; then
            -e "s|hostname: pizzatech-laptop|hostname: pizzatech-demo|" "$WORK/autoinstall.yaml"
 fi
 if grep -v '^[[:space:]]*#' "$WORK/autoinstall.yaml" | grep -q "CHANGE-ME"; then
-    die "autoinstall/autoinstall.yaml still contains CHANGE-ME values. Edit it, or use --demo to try it out."
+    die "autoinstall/autoinstall.yaml still contains CHANGE-ME values. Edit it, or use --public or --demo."
 fi
 grep -q PIZZATECH-DISK "$WORK/autoinstall.yaml" ||
     die "autoinstall.yaml lost its PIZZATECH-DISK placeholder; the disk safety check needs it"
@@ -85,8 +104,9 @@ fi
 ./build-deb.sh
 VERSION=$(awk '/^Version:/ {print $2}' package/pizzatech-desktop/DEBIAN/control)
 DEB=dist/pizzatech-desktop_${VERSION}_all.deb
-suffix=""
+suffix=-STAFF
 [ "$demo" = 1 ] && suffix=-DEMO
+[ "$public" = 1 ] && suffix=""
 OUT=dist/pizzatech-os-${VERSION}${suffix}-amd64.iso
 
 # Which Ubuntu release, and which system image the installer copies by default.
@@ -225,6 +245,7 @@ head -c "$pad" /dev/zero >> "$WORK/initrd"
 ( cd "$OV" && find . | sort | cpio -o -H newc -R 0:0 --quiet | gzip -9 ) >> "$WORK/initrd"
 
 cp "$DEB" autoinstall/pick-disk.sh autoinstall/install-pizzatech.sh "$WORK/pizzatech/"
+if [ "$public" = 1 ]; then cp "$WORK/public-install-passphrase" "$WORK/pizzatech/"; fi
 
 # --- Boot menu ----------------------------------------------------------------
 # Every entry starts the unattended install. A second entry may also reinstall a PC
@@ -237,7 +258,9 @@ sed -i -e '/linux\s\+\/casper\/vmlinuz/{/splash/!s|\(linux\s\+/casper/vmlinuz\)|
        -e 's|\(linux\s\+/casper/vmlinuz\)|\1 autoinstall|' \
        -e 's|menuentry "Ubuntu (safe graphics)"|menuentry "Install Pizza Technologies OS (safe graphics, blank disk only)"|' \
        "$WORK/grub.cfg"
-awk -v demo="${suffix:+ DEMO}" '
+menu_tag=""
+[ "$demo" = 1 ] && menu_tag=" DEMO"
+awk -v demo="$menu_tag" '
     /^menuentry "Try or Install Ubuntu[^"]*"/ && !done {
         title = "Install Pizza Technologies OS" demo " (blank disk only)"
         sub(/"Try or Install Ubuntu[^"]*"/, "\"" title "\"")
@@ -284,5 +307,9 @@ echo
 echo "Built $OUT"
 if [ "$demo" = 1 ]; then
     echo "DEMO passwords (also the disk unlock passphrase): user pizzaadmin, password $DEMO_PASSWORD"
+fi
+if [ "$public" = 1 ]; then
+    echo "Public ISO: the installer asks for the owner's name and password; the owner"
+    echo "chooses the disk passphrase on the first start."
 fi
 echo "Booting it installs onto a BLANK disk only and stops if it can't tell which; see README.md."

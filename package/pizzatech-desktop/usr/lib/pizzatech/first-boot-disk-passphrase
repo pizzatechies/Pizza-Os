@@ -1,0 +1,82 @@
+#!/bin/sh
+# Pizza Technologies OS, public edition: the first time the laptop starts, ask
+# its owner to choose the disk encryption passphrase.
+#
+# The public installer can't ask for it (the install is automatic), so it
+# replaced its own published install passphrase with a random key file that
+# unlocks the disk on that first start only. This script:
+#   1. asks for a passphrase twice (on the boot screen, or the console),
+#   2. adds it to the disk and checks that it unlocks the disk,
+#   3. removes the random key, so only the new passphrase works,
+#   4. deletes the key file and rebuilds the start-up files without it.
+# Nothing here can lock anyone out: until step 3 the key file still works, and
+# once it stops working the boot falls back to asking for the passphrase.
+# If something fails, it stops and runs again on the next start.
+set -u
+
+STATE=/etc/pizzatech
+KEY=$STATE/first-boot.key
+DEVFILE=$STATE/first-boot-luks-device
+DRACUT_CONF=/etc/dracut.conf.d/90-pizzatech-first-boot.conf
+MIN=12
+TMP=/run/pizzatech-new-passphrase
+
+log() { echo "pizzatech-first-boot: $*"; }
+say() { plymouth display-message --text="$1" >/dev/null 2>&1 || true; log "$1"; }
+ask() { systemd-ask-password --timeout=0 --id=pizzatech-first-boot "$1"; }
+
+[ -s "$KEY" ] || exit 0
+DEV=$(cat "$DEVFILE" 2>/dev/null) || DEV=""
+if [ -z "$DEV" ] || [ ! -e "$DEV" ]; then log "can't find the encrypted disk ($DEV)"; exit 1; fi
+
+cleanup_files() {
+    rm -f "$TMP"
+    rm -f "$DRACUT_CONF"
+    for f in /etc/cryptsetup-keys.d/*.key; do
+        if [ -e "$f" ] && cmp -s "$f" "$KEY"; then rm -f "$f"; fi
+    done
+}
+
+if cryptsetup open --test-passphrase --key-file "$KEY" "$DEV" 2>/dev/null; then
+    # 1. Ask
+    prompt="Welcome! Choose a passphrase to unlock this disk ($MIN+ characters)"
+    while :; do
+        p1=$(ask "$prompt") || { log "no way to ask for a passphrase; will try next start"; exit 1; }
+        if [ "${#p1}" -lt "$MIN" ]; then
+            prompt="Too short. Use $MIN or more characters for your disk passphrase"
+            continue
+        fi
+        p2=$(ask "Type the same passphrase again") || exit 1
+        if [ "$p1" != "$p2" ]; then
+            prompt="Those didn't match. Choose your disk passphrase ($MIN+ characters)"
+            continue
+        fi
+        break
+    done
+
+    # 2. Add it and check it
+    say "Saving your disk passphrase..."
+    (umask 077; printf '%s' "$p1" > "$TMP")
+    p1=""; p2=""
+    if ! cryptsetup luksAddKey --key-file "$KEY" "$DEV" "$TMP"; then
+        rm -f "$TMP"; log "could not add the passphrase; will ask again next start"; exit 1
+    fi
+    if ! cryptsetup open --test-passphrase --key-file "$TMP" "$DEV"; then
+        rm -f "$TMP"; log "the new passphrase does not unlock the disk; keeping the key"; exit 1
+    fi
+    rm -f "$TMP"
+
+    # 3. Only the owner's passphrase opens the disk from now on
+    cryptsetup luksRemoveKey "$DEV" "$KEY" || { log "could not remove the first-start key"; exit 1; }
+fi
+
+# 4. Forget the key and rebuild the initramfs without it
+say "Finishing setup..."
+cleanup_files
+if update-initramfs -u -k all >/dev/null 2>&1 || dracut --force --regenerate-all >/dev/null 2>&1; then
+    rm -f "$KEY" "$DEVFILE"
+    say "Your disk passphrase is set."
+else
+    log "could not rebuild the initramfs; will try again next start"
+    exit 1
+fi
