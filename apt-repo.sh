@@ -4,12 +4,12 @@
 #   ./apt-repo.sh setup https://apt.example.com/pizzatech   once: signing key + laptop config
 #   ./apt-repo.sh add [file.deb] [suite]   publish a build (default: current build, to pilot)
 #   ./apt-repo.sh promote <version>        copy a pizzatech-desktop version from pilot to stable
-#   ./apt-repo.sh upload <rsync-target>    copy the repo to the web server
-#   ./apt-repo.sh pull <rsync-target>      fetch the published repo onto a new machine
+#   ./apt-repo.sh upload <target>          copy the repo to S3 (s3://bucket/os) or rsync host
+#   ./apt-repo.sh pull <target>            fetch the published repo onto a new machine
 #   ./apt-repo.sh status                   URL, signing key expiry, versions in each suite
 #
-# The repo is a directory of static files (APT_REPO_DIR, default dist/apt) that any
-# HTTPS server or bucket can host. The private signing key lives in APT_GNUPGHOME
+# The repo is a directory of static files (APT_REPO_DIR, default dist/apt), hosted on
+# S3 + CloudFront (aws/apt-repo.yaml). The private signing key lives in APT_GNUPGHOME
 # (default ~/.pizzatech-apt-gnupg) and must never be committed. See README.md.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -43,7 +43,10 @@ usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 need() {
     local tool
     for tool in "$@"; do
-        command -v "$tool" >/dev/null || die "$tool is missing (sudo apt install apt-utils gnupg rsync)"
+        case $tool in
+            aws) command -v aws >/dev/null || die "the AWS CLI is missing (sudo snap install aws-cli --classic)" ;;
+            *) command -v "$tool" >/dev/null || die "$tool is missing (sudo apt install apt-utils gnupg rsync)" ;;
+        esac
     done
 }
 
@@ -97,7 +100,10 @@ index_suites() {
             cp "$stage/Packages" "$stage/$suite/$COMPONENT/binary-$arch/Packages"
             gzip -9nk "$stage/$suite/$COMPONENT/binary-$arch/Packages"
         done
-        "${FTPARCHIVE[@]}" \
+        # DoByHash adds by-hash/ copies of every index. apt then fetches indexes by
+        # checksum, so a CDN edge holding a newer InRelease than Packages (or the other
+        # way round) can't produce a hash mismatch on laptops.
+        "${FTPARCHIVE[@]}" -o APT::FTPArchive::DoByHash=true \
             -o APT::FTPArchive::Release::Origin="$ORIGIN" \
             -o APT::FTPArchive::Release::Label="$LABEL" \
             -o APT::FTPArchive::Release::Suite="$suite" \
@@ -253,14 +259,36 @@ cmd_promote() {
     echo "Promoted $name to stable. Next: $0 upload <target>"
 }
 
+# Packages and pool first, signed Release files last, so laptops never get a Release
+# that lists files the server doesn't have yet. Nothing is ever deleted: laptops with
+# an older InRelease still find the by-hash files it names.
+upload_s3() {
+    local target=${1%/}
+    local s3=(aws s3 sync --no-progress --no-guess-mime-type --content-type application/octet-stream)
+    local forever='public, max-age=31536000, immutable' short='public, max-age=60'
+    # A version's .deb never changes (add enforces it), so CloudFront can keep it for a year
+    "${s3[@]}" --cache-control "$forever" "$REPO/pool" "$target/pool"
+    "${s3[@]}" --cache-control "$short" --exclude '*Release' --exclude '*Release.gpg' \
+        "$REPO/dists" "$target/dists"
+    "${s3[@]}" --cache-control "$short" --exclude '*' --include '*Release' --include '*Release.gpg' \
+        "$REPO/dists" "$target/dists"
+    aws s3 cp --no-progress --content-type application/octet-stream --cache-control "$short" \
+        "$REPO/pizzatech-archive-keyring.gpg" "$target/pizzatech-archive-keyring.gpg"
+}
+
 cmd_upload() {
     local target=${1:-}
-    [ -n "$target" ] || die "usage: $0 upload user@host:/var/www/apt/pizzatech"
+    [ -n "$target" ] || die "usage: $0 upload s3://<bucket>/os   (UploadTarget from the CloudFormation stack)"
     [ -d "$REPO/dists" ] || die "nothing to upload: $REPO has no dists/ yet"
+    case $target in
+        s3://*)
+            need aws
+            upload_s3 "$target"
+            echo "Uploaded $REPO to $target. Laptops see it within a minute."
+            return ;;
+    esac
     need rsync
     target=${target%/}/
-    # Packages and pool first, signed Release files last, so laptops never get a
-    # Release that lists files the server doesn't have yet. Nothing is deleted.
     rsync -rlt --chmod=D755,F644 \
         --exclude='/dists/*/InRelease' --exclude='/dists/*/Release' --exclude='/dists/*/Release.gpg' \
         "$REPO/" "$target"
@@ -270,10 +298,12 @@ cmd_upload() {
 
 cmd_pull() {
     local source=${1:-}
-    [ -n "$source" ] || die "usage: $0 pull user@host:/var/www/apt/pizzatech"
-    need rsync
+    [ -n "$source" ] || die "usage: $0 pull s3://<bucket>/os"
     mkdir -p "$REPO"
-    rsync -rlt "${source%/}/" "$REPO/"
+    case $source in
+        s3://*) need aws; aws s3 sync --no-progress "${source%/}" "$REPO" ;;
+        *) need rsync; rsync -rlt "${source%/}/" "$REPO/" ;;
+    esac
     echo "Pulled into $REPO"
 }
 

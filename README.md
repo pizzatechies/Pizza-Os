@@ -33,6 +33,7 @@ which matters far more for security than anything custom.
 build-deb.sh                     build the branding + security package -> dist/
 make-iso.sh                      turn an official Ubuntu ISO into the Pizza Tech installer
 apt-repo.sh                      publish package updates to laptops (signed apt repository)
+aws/apt-repo.yaml                AWS hosting for the apt repository (S3 + CloudFront)
 autoinstall/autoinstall.yaml     unattended install answers (encryption, packages, admin)
 package/pizzatech-desktop/       the package contents (mirrors / on the laptop)
   DEBIAN/                        control file and install/remove scripts
@@ -72,15 +73,37 @@ The ISO **wipes the disk with no questions asked**. Label USB sticks clearly.
 
 Laptops get new versions of `pizzatech-desktop` from the company apt repository and
 install them automatically every day, just like Ubuntu security updates. The repository
-is a folder of static files signed with a company key, so any HTTPS server or storage
-bucket can host it. New versions go to a **pilot** wave first and reach everyone else
-(**stable**) only when you promote them.
+is a folder of static files signed with a company key, hosted in AWS: a private S3
+bucket served over HTTPS by CloudFront. New versions go to a **pilot** wave first and
+reach everyone else (**stable**) only when you promote them.
 
-**One-time setup.** Do this on a trusted IT machine, not a CI runner or a shared server:
+**1. Create the hosting (once).** Deploy `aws/apt-repo.yaml` with CloudFormation in
+`us-east-1` (CloudFront only accepts certificates from there):
 
 ```bash
-sudo apt install apt-utils gnupg rsync
-./apt-repo.sh setup https://apt.pizzatechnologies.example/os
+aws cloudformation deploy --region us-east-1 --stack-name pizzatech-apt \
+    --template-file aws/apt-repo.yaml --capabilities CAPABILITY_IAM \
+    --parameter-overrides DomainName=apt.pizzatechnologies.example HostedZoneId=<route53-zone-id>
+aws cloudformation describe-stacks --region us-east-1 --stack-name pizzatech-apt \
+    --query 'Stacks[0].Outputs' --output table
+```
+
+This creates an S3 bucket that only CloudFront can read, a CloudFront distribution with
+an HTTPS certificate, the DNS records, and an IAM policy (`PublishPolicyArn`) that can
+upload but not delete. Attach that policy to the IAM role or Identity Center permission
+set of whoever publishes. If your DNS isn't in Route 53, leave out `HostedZoneId`: the
+deploy waits until you add the certificate's validation record (shown in the stack
+events and the ACM console), then the `DnsToDo` output gives the CNAME to add. With no
+`DomainName` at all, laptops use the `*.cloudfront.net` address. Pick the final name
+before building the ISO, because changing it later means shipping a package update.
+
+**2. Signing key and laptop config (once).** Do this on a trusted IT machine, not a CI
+runner or a shared server:
+
+```bash
+sudo apt install apt-utils gnupg
+sudo snap install aws-cli --classic
+./apt-repo.sh setup https://apt.pizzatechnologies.example/os    # RepoUrl from the stack
 ```
 
 This creates the signing key in `~/.pizzatech-apt-gnupg` (you choose its passphrase) and
@@ -94,11 +117,11 @@ before building the ISO, so installed laptops know where to find updates.
 ```bash
 # bump Version in package/pizzatech-desktop/DEBIAN/control, then:
 ./build-deb.sh
-./apt-repo.sh add                                     # publish to the pilot wave
-./apt-repo.sh upload it@apt-server:/var/www/apt/os    # copy it to the server
+./apt-repo.sh add                          # publish to the pilot wave
+./apt-repo.sh upload s3://<bucket>/os      # UploadTarget from the stack
 # a few days later, if pilot laptops are fine:
 ./apt-repo.sh promote 1.1.0
-./apt-repo.sh upload it@apt-server:/var/www/apt/os
+./apt-repo.sh upload s3://<bucket>/os
 ```
 
 `./apt-repo.sh status` shows what each wave has. The script refuses to publish a build
@@ -112,14 +135,16 @@ it from Landscape or your MDM:
 sed 's/^Suites: stable/Suites: pilot/' /etc/apt/sources.list.d/pizzatech.sources | sudo tee /etc/apt/sources.list.d/pizzatech-pilot.sources
 ```
 
-**Hosting.** Serve the folder that `upload` copies (`dist/apt` locally) over HTTPS at the
-URL given to `setup`. `upload` uses rsync over SSH. For a bucket (S3, GCS, Azure Blob),
-sync `dist/apt` with your provider's tool and upload the `Release`, `InRelease` and
-`Release.gpg` files last. The signature protects the packages wherever they're hosted.
-To keep the repository off the public internet, put it behind your VPN, or use HTTP basic
-auth and give laptops an `/etc/apt/auth.conf.d/pizzatech.conf` from your MDM.
-On a new IT machine, import the key backup and run `./apt-repo.sh pull <server:path>`
-before publishing.
+**How it's served.** `upload` sends the packages first and the signed index last.
+CloudFront keeps each `.deb` for a year, since a version's file never changes, and the
+indexes for 60 seconds, so laptops see a release within a minute. apt fetches indexes by
+checksum (`by-hash`), so a CloudFront edge that is mid-refresh can't give a laptop a
+mismatched set. `upload` never deletes anything, and the bucket keeps overwritten files
+for 90 days. The repo is reachable from the internet so laptops update from anywhere.
+The signature is what protects it. To limit it to office or VPN addresses, add an
+AWS WAF IP allow-list to the distribution. On a new IT machine, import the key backup and
+run `./apt-repo.sh pull s3://<bucket>/os` before publishing. `upload` and `pull` also
+accept an rsync target (`user@host:/path`) if the repo ever moves off AWS.
 
 **Signing key.** The key is valid for 5 years, and `add` warns 6 months before it expires.
 Laptops check the expiry date in their own copy of the key, so ship the extension well

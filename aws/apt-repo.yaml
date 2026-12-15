@@ -1,0 +1,218 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Pizza Technologies OS apt repository. A private S3 bucket served over HTTPS by
+  CloudFront. Publish to it with ./apt-repo.sh upload s3://<bucket>/os (see README.md).
+
+Parameters:
+  DomainName:
+    Type: String
+    Default: ''
+    Description: >-
+      Hostname laptops fetch updates from, e.g. apt.pizzatechnologies.example. Leave
+      empty to use the distribution's own *.cloudfront.net name.
+  HostedZoneId:
+    Type: String
+    Default: ''
+    Description: >-
+      Route 53 hosted zone for DomainName. When set, the certificate is validated and the
+      DNS record created automatically. When empty, add the records yourself (see README.md).
+  PriceClass:
+    Type: String
+    Default: PriceClass_All
+    AllowedValues: [PriceClass_All, PriceClass_200, PriceClass_100]
+    Description: >-
+      Which CloudFront edge locations serve laptops. PriceClass_100 is cheapest but only
+      uses North American and European edges.
+
+Conditions:
+  HasDomain: !Not [!Equals [!Ref DomainName, '']]
+  HasZone: !And [!Condition HasDomain, !Not [!Equals [!Ref HostedZoneId, '']]]
+  NeedsManualDns: !And [!Condition HasDomain, !Not [!Condition HasZone]]
+
+Rules:
+  CertificateRegion:
+    RuleCondition: !Not [!Equals [!Ref DomainName, '']]
+    Assertions:
+      - Assert: !Equals [!Ref 'AWS::Region', us-east-1]
+        AssertDescription: >-
+          CloudFront only accepts certificates from us-east-1. Deploy this stack in
+          us-east-1, or leave DomainName empty.
+
+Resources:
+  RepoBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain          # deleting the stack must not delete the repo
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      # Every overwrite keeps the old copy for 90 days, so a bad upload can be undone
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldVersions
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 90
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+
+  # Only this CloudFront distribution can read the bucket. It gets no ListBucket, so
+  # nobody can list the files, and a missing file shows up in apt as 403, not 404.
+  RepoBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref RepoBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: CloudFrontReadsRepo
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${RepoBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                'AWS:SourceArn': !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+          - Sid: HttpsOnly
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt RepoBucket.Arn
+              - !Sub '${RepoBucket.Arn}/*'
+            Condition:
+              Bool:
+                'aws:SecureTransport': 'false'
+
+  OriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub '${AWS::StackName}-apt-repo'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Condition: HasDomain
+    Properties:
+      DomainName: !Ref DomainName
+      ValidationMethod: DNS
+      DomainValidationOptions: !If
+        - HasZone
+        - - DomainName: !Ref DomainName
+            HostedZoneId: !Ref HostedZoneId
+        - !Ref 'AWS::NoValue'
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: Pizza Technologies OS apt repository
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: !Ref PriceClass
+        Aliases: !If
+          - HasDomain
+          - [!Ref DomainName]
+          - !Ref 'AWS::NoValue'
+        ViewerCertificate: !If
+          - HasDomain
+          - AcmCertificateArn: !Ref Certificate
+            SslSupportMethod: sni-only
+            MinimumProtocolVersion: TLSv1.2_2021
+          - CloudFrontDefaultCertificate: true
+        Origins:
+          - Id: repo
+            DomainName: !GetAtt RepoBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt OriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+        DefaultCacheBehavior:
+          TargetOriginId: repo
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          # Packages and .debs are already compressed and checked against signed
+          # hashes, so CloudFront must hand them over byte for byte
+          Compress: false
+          # Managed "CachingOptimized" policy. It follows the Cache-Control headers that
+          # apt-repo.sh upload sets: 60 seconds for indexes, 1 year for packages.
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+
+  DnsIPv4:
+    Type: AWS::Route53::RecordSet
+    Condition: HasZone
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: A
+      AliasTarget:
+        DNSName: !GetAtt Distribution.DomainName
+        HostedZoneId: Z2FDTNDATAQYW2    # fixed zone ID for every CloudFront distribution
+
+  DnsIPv6:
+    Type: AWS::Route53::RecordSet
+    Condition: HasZone
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !Ref DomainName
+      Type: AAAA
+      AliasTarget:
+        DNSName: !GetAtt Distribution.DomainName
+        HostedZoneId: Z2FDTNDATAQYW2
+
+  # Attach to the IAM role, group or Identity Center permission set of whoever publishes.
+  # It can add and overwrite files but not delete them, so a stray `aws s3 sync --delete`
+  # can't empty the repo, and versioning keeps every overwritten copy.
+  PublishPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: Publish to the Pizza Technologies OS apt repository (apt-repo.sh upload/pull)
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: s3:ListBucket
+            Resource: !GetAtt RepoBucket.Arn
+          - Effect: Allow
+            Action:
+              - s3:GetObject
+              - s3:PutObject
+            Resource: !Sub '${RepoBucket.Arn}/*'
+
+Outputs:
+  RepoUrl:
+    Description: Give this to ./apt-repo.sh setup
+    Value: !If
+      - HasDomain
+      - !Sub 'https://${DomainName}/os'
+      - !Sub 'https://${Distribution.DomainName}/os'
+  UploadTarget:
+    Description: Give this to ./apt-repo.sh upload and pull
+    Value: !Sub 's3://${RepoBucket}/os'
+  PublishPolicyArn:
+    Description: Attach to whoever publishes
+    Value: !Ref PublishPolicy
+  DistributionDomain:
+    Description: CloudFront hostname
+    Value: !GetAtt Distribution.DomainName
+  DnsToDo:
+    Condition: NeedsManualDns
+    Description: Your DNS is not in Route 53, so add this record yourself
+    Value: !Sub 'CNAME ${DomainName} -> ${Distribution.DomainName}'

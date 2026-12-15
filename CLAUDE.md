@@ -17,6 +17,10 @@ system. Keeping upstream security updates flowing is a core design goal.
   package updates. `setup <url>` writes `etc/apt/keyrings/pizzatech-archive-keyring.gpg` and
   `etc/apt/sources.list.d/pizzatech.sources` into the package. `add` publishes to the
   `pilot` suite and `promote <version>` copies to `stable`. The local repo is `dist/apt`.
+  `upload s3://<bucket>/os` publishes it.
+- `aws/apt-repo.yaml` is the CloudFormation stack that hosts the repo: a private S3 bucket,
+  CloudFront with origin access control, an ACM certificate, Route 53 records and a publish
+  policy. Deploy it in us-east-1. Lint it with `cfn-lint aws/apt-repo.yaml`.
 
 ## Conventions
 
@@ -41,7 +45,7 @@ system. Keeping upstream security updates flowing is a core design goal.
 
 ## Testing
 
-- Lint: `shellcheck build-deb.sh make-iso.sh package/pizzatech-desktop/DEBIAN/{postinst,prerm,postrm}`
+- Lint: `shellcheck build-deb.sh make-iso.sh apt-repo.sh package/pizzatech-desktop/DEBIAN/{postinst,prerm,postrm}`
 - Package check: `lintian dist/*.deb` (missing changelog/copyright and, once the apt repo is
   set up, `package-installs-apt-sources` are known and expected)
 - Boot splash preview on a desktop VM:
@@ -51,8 +55,9 @@ system. Keeping upstream security updates flowing is a core design goal.
 
 ## Open work
 
-- Apt repo go-live: choose the HTTPS host, then on a trusted IT machine run
-  `./apt-repo.sh setup <url>`, back up the key and commit the two files it writes
+- Apt repo go-live: deploy `aws/apt-repo.yaml` (pick the domain first), then on a trusted
+  IT machine run `./apt-repo.sh setup <RepoUrl>`, back up the key and commit the two files
+  it writes
 - Landscape/Intune enrolment in `late-commands`
 - First-boot service: rotate LUKS passphrase and escrow recovery key
 - authd (Entra ID / Google) sign-in configuration
