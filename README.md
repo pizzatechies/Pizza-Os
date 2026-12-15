@@ -70,7 +70,7 @@ android/README.md                phone plan
 On any Ubuntu machine:
 
 ```bash
-sudo apt install dpkg-dev xorriso squashfs-tools apt-utils curl openssl gpgv cpio
+sudo apt install dpkg-dev binutils xorriso squashfs-tools apt-utils curl openssl gpgv cpio
 ./build-deb.sh                   # -> dist/pizzatech-desktop_<version>_all.deb
 ```
 
@@ -131,9 +131,9 @@ The demo ISO uses known passwords, so never install it on a staff laptop.
    ```
 
 4. Reboot, open the firmware boot menu (usually F12, F11, F8 or Esc) and pick the USB
-   stick. Choose **Install Pizza Technologies OS DEMO (blank disk only)**. The logo
-   animation plays while it boots and installs; it takes 10 to 30 minutes and
-   reboots by itself.
+   stick. Choose **Install Pizza Technologies OS DEMO (blank disk only)**, or wait 30
+   seconds. The logo animation plays while the installer starts, then the installer
+   shows its progress as text. It takes 10 to 30 minutes and restarts by itself.
 5. When it restarts, take out the USB stick. The PC normally starts the new system by
    itself, because the installer puts it first in the boot order. Unlock the disk with
    `pizzademo`, then sign in as `pizzaadmin` with `pizzademo`.

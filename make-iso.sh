@@ -13,7 +13,7 @@
 # Downloaded Ubuntu packages are kept in dist/iso-cache/ for the next build.
 #
 # Output: dist/pizzatech-os-<version>[-DEMO]-amd64.iso
-# Needs:  sudo apt install xorriso squashfs-tools apt-utils dpkg-dev curl openssl gpgv cpio
+# Needs:  sudo apt install xorriso squashfs-tools apt-utils dpkg-dev binutils curl openssl gpgv cpio
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -37,9 +37,9 @@ for arg in "$@"; do
     esac
 done
 
-for tool in xorriso unsquashfs apt-get apt-ftparchive dpkg-deb curl openssl gpgv sha256sum cpio gzip; do
+for tool in xorriso unsquashfs apt-get apt-ftparchive dpkg-deb readelf curl openssl gpgv sha256sum cpio gzip; do
     command -v "$tool" >/dev/null ||
-        die "$tool is missing: sudo apt install xorriso squashfs-tools apt-utils dpkg-dev curl openssl gpgv cpio"
+        die "$tool is missing: sudo apt install xorriso squashfs-tools apt-utils dpkg-dev binutils curl openssl gpgv cpio"
 done
 
 # --- Installer answers --------------------------------------------------------
@@ -138,12 +138,15 @@ APT::Architecture "amd64"; APT::Architectures { "amd64"; }; APT::Install-Recomme
 Acquire::Languages "none"; Debug::NoLocking "true"; APT::Sandbox::User "root";
 EOF
 APT_CONFIG=$A/apt.conf apt-get update -qq
-# The exact files this build needs, as apt names them in its cache
-APT_CONFIG=$A/apt.conf apt-get install -s -qq "./$DEB" |
-    awk '/^Inst / && $2 != "pizzatech-desktop" {
-        v = $3; if (v ~ /^\[/) v = $4; gsub(/[()]/, "", v); sub(/:/, "%3a", v)
-        match($0, /\[[a-z0-9]+\]\)/); a = substr($0, RSTART + 1, RLENGTH - 3)
-        print $2 "_" v "_" a ".deb" }' > "$WORK/debs.txt"
+# The exact files apt would install for "$@", as apt names them in its cache
+deb_files() {
+    APT_CONFIG=$A/apt.conf apt-get install -s -qq "$@" |
+        awk '/^Inst / && $2 != "pizzatech-desktop" {
+            v = $3; if (v ~ /^\[/) v = $4; gsub(/[()]/, "", v); sub(/:/, "%3a", v)
+            match($0, /\[[a-z0-9]+\]\)/); a = substr($0, RSTART + 1, RLENGTH - 3)
+            print $2 "_" v "_" a ".deb" }'
+}
+deb_files "./$DEB" > "$WORK/debs.txt"
 [ -s "$WORK/debs.txt" ] || die "apt found nothing to bundle; is the package list right?"
 APT_CONFIG=$A/apt.conf apt-get install -qq -y --download-only "./$DEB" >/dev/null
 while read -r f; do
@@ -154,19 +157,63 @@ done < "$WORK/debs.txt"
 echo "Bundled $(wc -l < "$WORK/debs.txt") Ubuntu packages ($(du -sh "$WORK/pizzatech/deps" | cut -f1))"
 
 # --- Installer boot animation -------------------------------------------------
-# The installer's initrd has Plymouth but only text themes. Add the logo theme,
-# Plymouth's script plugin and its libraries (taken from this ISO's own system
-# image, so versions match) as an extra archive at the end of the initrd.
+# The installer's initrd has Plymouth but only its text themes. Add the logo theme,
+# Plymouth's script plugin and its text plugin, with every library they need, as an
+# extra archive at the end of the initrd. (Without the text plugin, Plymouth 24's
+# script plugin crashes.) Libraries come from the bundled packages where the system
+# image lacks them, otherwise from the system image itself, so versions match.
 echo "Adding the logo boot animation to the installer..."
 LIB=usr/lib/x86_64-linux-gnu
-from_image "$LIB/plymouth/script.so" "$LIB/libply-splash-graphics.so*" "$LIB/libpng16.so*"
 OV=$WORK/initrd-overlay
-mkdir -p "$OV/$LIB/plymouth" "$OV/usr/share/plymouth/themes" "$OV/etc/plymouth"
-for f in "$LIB/plymouth/script.so" "$LIB/libply-splash-graphics.so.5" "$LIB/libpng16.so.16"; do
-    [ -e "$WORK/image/$f" ] || die "$f is not in the system image; can't add the boot animation"
+X=$WORK/extra
+mkdir -p "$OV/$LIB/plymouth" "$OV/usr/share/plymouth/themes" "$OV/etc/plymouth" "$X"
+deb_files --no-install-recommends plymouth-label > "$WORK/label-debs.txt"
+while read -r f; do
+    [ -f "$CACHE/$f" ] || die "$f is missing from $CACHE"
+    dpkg-deb -x "$CACHE/$f" "$X"
+done < "$WORK/label-debs.txt"
+from_image "$LIB/plymouth/script.so" "$LIB/plymouth/label-pango.so"
+for f in script.so label-pango.so; do
+    if [ -e "$X/$LIB/plymouth/$f" ]; then cp "$X/$LIB/plymouth/$f" "$OV/$LIB/plymouth/"
+    elif [ -e "$WORK/image/$LIB/plymouth/$f" ]; then cp "$WORK/image/$LIB/plymouth/$f" "$OV/$LIB/plymouth/"
+    else die "Plymouth's $f is not available; can't add the boot animation"
+    fi
 done
-cp -a "$WORK/image/$LIB/plymouth/script.so" "$OV/$LIB/plymouth/"
-cp -a "$WORK/image/$LIB/"libply-splash-graphics.so* "$WORK/image/$LIB/"libpng16.so* "$OV/$LIB/"
+# Copy in every library the plugins need, and the libraries those need, except the
+# C library itself, which the initrd has
+todo=$(find "$OV/$LIB/plymouth" -name '*.so')
+while [ -n "$todo" ]; do
+    missing=()
+    for so in $(for f in $todo; do readelf -d "$f"; done |
+                    sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort -u); do
+        case $so in ld-linux*|libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*) continue ;; esac
+        [ -e "$OV/$LIB/$so" ] || missing+=("$so")
+    done
+    [ ${#missing[@]} -gt 0 ] || break
+    paths=()
+    for so in "${missing[@]}"; do paths+=("$LIB/$so*"); done   # the link and the file it names
+    from_image "${paths[@]}"
+    todo=""
+    for so in "${missing[@]}"; do
+        for d in "$X/$LIB" "$X/lib/x86_64-linux-gnu" "$WORK/image/$LIB"; do
+            if [ -e "$d/$so" ]; then cp -L "$d/$so" "$OV/$LIB/$so"; todo="$todo $OV/$LIB/$so"; break; fi
+        done
+        [ -e "$OV/$LIB/$so" ] || die "can't find $so for the installer boot animation"
+    done
+done
+# A font and a minimal font configuration for the text plugin
+mkdir -p "$OV/usr/share/fonts" "$OV/etc/fonts"
+find "$X/usr/share/fonts" -name 'DejaVuSans.ttf' -exec cp {} "$OV/usr/share/fonts/" ';' 2>/dev/null || true
+[ -s "$OV/usr/share/fonts/DejaVuSans.ttf" ] ||
+    die "no font for the installer boot animation (expected DejaVu Sans from fonts-dejavu-core)"
+cat > "$OV/etc/fonts/fonts.conf" <<'EOF'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <dir>/usr/share/fonts</dir>
+  <cachedir>/var/cache/fontconfig</cachedir>
+</fontconfig>
+EOF
 cp -a package/pizzatech-desktop/usr/share/plymouth/themes/pizzatech "$OV/usr/share/plymouth/themes/"
 ln -s pizzatech/pizzatech.plymouth "$OV/usr/share/plymouth/themes/default.plymouth"
 printf '[Daemon]\nTheme=pizzatech\nShowDelay=0\n' > "$OV/etc/plymouth/plymouthd.conf"
