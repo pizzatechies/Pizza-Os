@@ -1,4 +1,4 @@
-// Pizza Technologies: install security updates automatically every day
+// Pizza Technologies: install security updates and company package updates automatically every day
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Download-Upgradeable-Packages "1";
 APT::Periodic::Unattended-Upgrade "1";
@@ -7,6 +7,10 @@ Unattended-Upgrade::Allowed-Origins {
         "${distro_id}:${distro_codename}-security";
         "${distro_id}ESMApps:${distro_codename}-apps-security";
         "${distro_id}ESM:${distro_codename}-infra-security";
+};
+// Pizza Technologies OS updates from our own apt repo (Origin set by apt-repo.sh)
+Unattended-Upgrade::Origins-Pattern {
+        "origin=Pizza Technologies";
 };
 Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
 Unattended-Upgrade::Automatic-Reboot "false";

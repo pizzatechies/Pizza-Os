@@ -11,6 +11,18 @@ if python3 -c "import cairocffi" 2>/dev/null; then
     python3 tools/make_art.py
 fi
 
+# apt repo config (written by ./apt-repo.sh setup): the source and its key ship together
+KEYRING=$PKG/etc/apt/keyrings/pizzatech-archive-keyring.gpg
+SOURCES=$PKG/etc/apt/sources.list.d/pizzatech.sources
+if [ -f "$KEYRING" ] && [ -f "$SOURCES" ]; then
+    :
+elif [ -f "$KEYRING" ] || [ -f "$SOURCES" ]; then
+    echo "Only one of $KEYRING and $SOURCES exists. Re-run ./apt-repo.sh setup <url>." >&2
+    exit 1
+else
+    echo "Note: no apt repo set up (./apt-repo.sh setup <url>), so laptops won't get updates of this build." >&2
+fi
+
 # Every file under /etc is a conffile, so local admin edits survive upgrades
 ( cd "$PKG" && find etc -type f | sed 's|^|/|' | sort ) > "$PKG/DEBIAN/conffiles"
 

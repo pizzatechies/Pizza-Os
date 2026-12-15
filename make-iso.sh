@@ -17,6 +17,11 @@ if grep -q "CHANGE-ME" autoinstall/autoinstall.yaml; then
     exit 1
 fi
 
+if [ ! -f package/pizzatech-desktop/etc/apt/sources.list.d/pizzatech.sources ]; then
+    echo "WARNING: no apt repo set up (./apt-repo.sh setup <url>). Laptops installed from" >&2
+    echo "this ISO will never get pizzatech-desktop updates without re-imaging." >&2
+fi
+
 ./build-deb.sh
 VERSION=$(awk '/^Version:/ {print $2}' package/pizzatech-desktop/DEBIAN/control)
 OUT="dist/pizzatech-os-${VERSION}-amd64.iso"
