@@ -119,7 +119,7 @@ The demo ISO uses known passwords, so never install it on a staff laptop.
    stick with `lsblk -d -o NAME,SIZE,MODEL,TRAN` (TRAN says `usb`) and use its name:
 
    ```bash
-   sudo dd if=dist/pizzatech-os-2.0.0-DEMO-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
+   sudo dd if=dist/pizzatech-os-2.0.1-DEMO-amd64.iso of=/dev/sdX bs=4M status=progress conv=fsync
    ```
 
 3. Make the spare drive blank. The installer only uses a disk with no partitions,

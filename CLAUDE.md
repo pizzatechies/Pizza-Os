@@ -74,7 +74,9 @@ a core design goal.
 - Sign-in screen preview: `sddm-greeter-qt6 --test-mode --theme /usr/share/sddm/themes/pizzatech`
 - Splash preview: `ksplashqml --test --window`
 - A full install test needs a VM (QEMU/virt-manager) booted from the built ISO, using UEFI and
-  a blank 40 GB disk.
+  a blank 40 GB disk. Without KVM (pure emulation), use `-cpu Nehalem-v2`, not `-cpu max`:
+  Mesa's software renderer emits AVX code that QEMU's emulator crashes on, which kills the
+  sign-in screen. Under emulation the install takes about 2 hours.
 
 ## Open work
 
