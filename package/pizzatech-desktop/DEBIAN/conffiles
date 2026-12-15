@@ -1,7 +1,6 @@
 /etc/apt/apt.conf.d/52pizzatech-unattended
 /etc/audit/rules.d/90-pizzatech.rules
 /etc/default/grub.d/90-pizzatech.cfg
-/etc/issue.net
 /etc/modprobe.d/pizzatech-blacklist.conf
 /etc/sddm.conf.d/zz-pizzatech.conf
 /etc/security/pwquality.conf.d/pizzatech.conf

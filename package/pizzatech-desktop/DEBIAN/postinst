@@ -31,7 +31,8 @@ if [ "$1" = "configure" ]; then
     # Firewall: block all incoming, allow outgoing
     ufw default deny incoming
     ufw default allow outgoing
-    ufw --force enable
+    # (in the installer's chroot the rules may not load; enable it for the next boot)
+    ufw --force enable || sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf
 
     # Audit logging
     systemctl enable --now auditd >/dev/null 2>&1 || true
@@ -43,8 +44,12 @@ if [ "$1" = "configure" ]; then
     # Automatic security updates
     systemctl enable --now unattended-upgrades >/dev/null 2>&1 || true
 
-    # Login banner for local consoles
-    cp /etc/issue.net /etc/issue
+    # Login banner on consoles and for network logins. Ubuntu's base-files owns
+    # these files, so its copies are moved aside (and restored on removal).
+    for f in /etc/issue /etc/issue.net; do
+        dpkg-divert --package pizzatech-desktop --add --rename --divert "$f.ubuntu" "$f" >/dev/null
+        cp /usr/share/pizzatech/issue "$f"
+    done
 fi
 
 exit 0

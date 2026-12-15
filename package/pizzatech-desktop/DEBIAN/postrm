@@ -3,6 +3,13 @@ set -e
 
 if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
     update-initramfs -u 2>/dev/null || true
+    # Give Ubuntu's login banners back
+    for f in /etc/issue /etc/issue.net; do
+        if [ "$(dpkg-divert --listpackage "$f")" = pizzatech-desktop ]; then
+            rm -f "$f"
+            dpkg-divert --package pizzatech-desktop --remove --rename --divert "$f.ubuntu" "$f" >/dev/null
+        fi
+    done
 fi
 if [ "$1" = "purge" ] && [ -e /boot/grub/grub.cfg ]; then
     update-grub >/dev/null 2>&1 || true
