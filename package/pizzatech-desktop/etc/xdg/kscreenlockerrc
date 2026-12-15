@@ -1,0 +1,13 @@
+# Pizza Technologies OS: screen lock policy and lock-screen wallpaper.
+# Lock after 5 idle minutes, ask for the password at once, and lock on resume.
+[Daemon][$i]
+Autolock=true
+Timeout=5
+LockGrace=0
+LockOnResume=true
+
+[Greeter][$i]
+WallpaperPlugin=org.kde.image
+
+[Greeter][Wallpaper][org.kde.image][General][$i]
+Image=file:///usr/share/wallpapers/PizzaTechnologies/

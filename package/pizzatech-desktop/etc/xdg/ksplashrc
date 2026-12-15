@@ -1,0 +1,4 @@
+# Pizza Technologies OS: the spinning-pizza splash shown while Plasma starts
+[KSplash][$i]
+Engine=KSplashQML
+Theme=com.pizzatechnologies.desktop

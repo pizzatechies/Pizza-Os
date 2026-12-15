@@ -1,0 +1,5 @@
+# Pizza Technologies OS: window title bars (coloured by the colour scheme).
+# Button layout and border size stay up to each user.
+[org.kde.kdecoration2]
+library[$i]=org.kde.breeze
+theme[$i]=Breeze

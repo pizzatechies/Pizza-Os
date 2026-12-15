@@ -1,0 +1,13 @@
+[SddmGreeterTheme]
+Name=Pizza Technologies
+Description=Pizza Technologies OS login screen
+Author=Pizza Technologies IT
+License=Proprietary
+Type=sddm-theme
+Version=2.0
+Website=https://help.pizzatechnologies.example
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=pizzatech
+Theme-API=2.0
+QtVersion=6

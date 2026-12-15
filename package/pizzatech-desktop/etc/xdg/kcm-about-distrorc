@@ -1,0 +1,6 @@
+# Pizza Technologies OS: branding on the System Settings "About this System" page
+[General]
+Name=Pizza Technologies OS
+LogoPath=/usr/share/pixmaps/pizzatech-logo.png
+Website=https://help.pizzatechnologies.example
+Variant=Based on Ubuntu

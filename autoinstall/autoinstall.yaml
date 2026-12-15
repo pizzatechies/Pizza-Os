@@ -1,4 +1,5 @@
-# Pizza Technologies OS - unattended Ubuntu Desktop install
+# Pizza Technologies OS - unattended install: stock Ubuntu Server, then the
+# pizzatech-desktop package, which brings KDE Plasma and the company theme.
 # Placed at the root of the install ISO by make-iso.sh.
 # BEFORE USE: replace every value marked CHANGE-ME (see README.md).
 autoinstall:
@@ -19,6 +20,11 @@ autoinstall:
     # CHANGE-ME: generate with:  mkpasswd -m sha-512
     password: "$6$CHANGE-ME$replace.this.with.a.real.sha512.hash"
 
+  # Choose the disk before anything is written: only a blank disk, never the USB
+  # stick, and stop if that's ambiguous. pick-disk.sh fills in PIZZATECH-DISK below.
+  early-commands:
+    - sh /cdrom/pizzatech/pick-disk.sh /autoinstall.yaml
+
   # Full-disk encryption (LUKS) on LVM.
   # CHANGE-ME: a shared install passphrase is only for the first boot;
   # the first-boot step in README rotates it and escrows a per-device key.
@@ -26,6 +32,8 @@ autoinstall:
     layout:
       name: lvm
       password: "CHANGE-ME-initial-disk-passphrase"
+      match:
+        path: PIZZATECH-DISK
 
   codecs:
     install: true
@@ -34,20 +42,17 @@ autoinstall:
 
   updates: all
 
-  packages:
-    - ufw
-    - auditd
-    - apparmor-utils
-    - unattended-upgrades
-    - libpam-pwquality
-    - plymouth-themes
-    - dconf-cli
+  # Install from the ISO when there is no internet (pizzatech-desktop's packages
+  # are on the ISO too)
+  apt:
+    fallback: offline-install
 
+  # pizzatech-desktop pulls in everything else it needs: the KDE Plasma desktop,
+  # SDDM, NetworkManager, ufw, auditd, ... make-iso.sh puts those packages on the
+  # ISO, so the install also works without internet.
   late-commands:
     - mkdir -p /target/opt/pizzatech
-    - cp /cdrom/pizzatech/*.deb /target/opt/pizzatech/
-    - curtin in-target -- sh -c 'apt-get install -y /opt/pizzatech/pizzatech-desktop_*_all.deb'
-    # Remove the guest-style "initial setup" wizard; IT has configured everything
-    - curtin in-target -- sh -c 'apt-get purge -y gnome-initial-setup || true'
+    - cp -r /cdrom/pizzatech/. /target/opt/pizzatech/
+    - curtin in-target -- sh /opt/pizzatech/install-pizzatech.sh
 
   shutdown: reboot

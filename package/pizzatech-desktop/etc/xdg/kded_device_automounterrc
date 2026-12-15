@@ -1,0 +1,5 @@
+# Pizza Technologies OS: never mount USB drives or discs on their own;
+# staff open them from the Disks & Devices popup when they want to.
+[General]
+AutomountOnLogin[$i]=false
+AutomountOnPlugin[$i]=false

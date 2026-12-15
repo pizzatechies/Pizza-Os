@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Email": "it@pizzatechnologies.example",
+                "Name": "Pizza Technologies IT"
+            }
+        ],
+        "Category": "",
+        "Description": "The Pizza Technologies desktop",
+        "Id": "com.pizzatechnologies.desktop",
+        "License": "Proprietary",
+        "Name": "Pizza Technologies",
+        "Version": "2.0",
+        "Website": "https://help.pizzatechnologies.example"
+    }
+}

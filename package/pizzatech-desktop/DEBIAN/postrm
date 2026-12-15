@@ -2,8 +2,10 @@
 set -e
 
 if [ "$1" = "remove" ] || [ "$1" = "purge" ]; then
-    dconf update 2>/dev/null || true
     update-initramfs -u 2>/dev/null || true
+fi
+if [ "$1" = "purge" ] && [ -e /boot/grub/grub.cfg ]; then
+    update-grub >/dev/null 2>&1 || true
 fi
 
 exit 0

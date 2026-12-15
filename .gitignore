@@ -3,3 +3,4 @@ dist/
 __pycache__/
 # apt signing key backups must never be committed
 *.secret.asc
+tools/fonts/

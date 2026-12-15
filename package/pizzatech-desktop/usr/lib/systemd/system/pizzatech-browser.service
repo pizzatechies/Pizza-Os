@@ -1,0 +1,17 @@
+[Unit]
+Description=Install the Firefox browser (Pizza Technologies OS)
+Wants=network-online.target
+After=network-online.target snapd.seeded.service
+ConditionPathExists=!/var/lib/pizzatech/browser-installed
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# The installer works offline, so Firefox (a snap on Ubuntu) comes on first
+# boot with a network. Retries every 15 minutes until it succeeds, then never
+# runs again.
+ExecStart=/bin/sh -c 'snap list firefox >/dev/null 2>&1 || snap install firefox'
+ExecStartPost=/bin/mkdir -p /var/lib/pizzatech
+ExecStartPost=/bin/touch /var/lib/pizzatech/browser-installed
+Restart=on-failure
+RestartSec=15min

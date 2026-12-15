@@ -6,8 +6,12 @@ cd "$(dirname "$0")"
 PKG=package/pizzatech-desktop
 VERSION=$(awk '/^Version:/ {print $2}' "$PKG/DEBIAN/control")
 
-# Regenerate artwork if the generator is available
-if python3 -c "import cairocffi" 2>/dev/null; then
+# KDE colour scheme and its locked copy in /etc/xdg/kdeglobals (standard library only)
+python3 tools/make_kde_colors.py
+
+# Redraw the artwork from the logo if the art tools and brand fonts are here;
+# otherwise the committed images are used as they are
+if python3 -c "import cairocffi, fontTools, PIL" 2>/dev/null && [ -f tools/fonts/Syne-Bold.ttf ]; then
     python3 tools/make_art.py
 fi
 

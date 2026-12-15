@@ -1,43 +1,60 @@
-// Pizza Technologies boot splash: spinning pizza, wordmark, progress bar,
-// and the disk-encryption password prompt.
+// Pizza Technologies boot splash: the company logo builds itself the way it
+// does on the website, then shimmers until boot is done. Below it: the
+// wordmark, a progress bar, and the disk-encryption password prompt.
+// Frames are drawn by tools/make_art.py.
 
-Window.SetBackgroundTopColor(0.086, 0.063, 0.055);
-Window.SetBackgroundBottomColor(0.086, 0.063, 0.055);
+Window.SetBackgroundTopColor(0.027, 0.024, 0.039);
+Window.SetBackgroundBottomColor(0.027, 0.024, 0.039);
 
 W = Window.GetWidth();
 H = Window.GetHeight();
-NFRAMES = 48;
+NINTRO = 48;  // logo-intro-00..47: plays once
+NLOOP = 36;   // logo-loop-00..35: repeats
 
-for (i = 0; i < NFRAMES; i++) {
-    if (i < 10) name = "pizza-0" + i + ".png";
-    else name = "pizza-" + i + ".png";
-    frame_image[i] = Image(name);
+// Frames are 360 px (the logo is 280 px of that); shrink them on small screens
+s = Math.Min(1, H * 0.42 / 360);
+FRAME = Math.Int(360 * s);
+
+fun frame_name(prefix, i) {
+    if (i < 10) return prefix + "0" + i + ".png";
+    return prefix + i + ".png";
 }
 
-pizza = Sprite(frame_image[0]);
-pizza.SetX(W / 2 - frame_image[0].GetWidth() / 2);
-pizza.SetY(H / 2 - frame_image[0].GetHeight() / 2 - 60);
+fun load(name) {
+    img = Image(name);
+    if (s < 1) img = img.Scale(FRAME, FRAME);
+    return img;
+}
+
+for (i = 0; i < NINTRO; i++) intro[i] = load(frame_name("logo-intro-", i));
+for (i = 0; i < NLOOP; i++) loop[i] = load(frame_name("logo-loop-", i));
+
+logo = Sprite(intro[0]);
+logo.SetX(W / 2 - FRAME / 2);
+logo.SetY(H / 2 - 260 * s);
 
 wordmark_image = Image("wordmark.png");
-if (wordmark_image.GetWidth() > W * 0.8)
-    wordmark_image = wordmark_image.Scale(W * 0.8, wordmark_image.GetHeight() * (W * 0.8) / wordmark_image.GetWidth());
+ww = Math.Min(W * 0.8, 620 * s);
+wordmark_image = wordmark_image.Scale(ww, wordmark_image.GetHeight() * ww / wordmark_image.GetWidth());
 wordmark = Sprite(wordmark_image);
 wordmark.SetX(W / 2 - wordmark_image.GetWidth() / 2);
-wordmark.SetY(H / 2 + 100);
+wordmark.SetY(H / 2 + 92 * s);
 
 track_image = Image("progress-track.png");
 fill_image_orig = Image("progress-fill.png");
 track = Sprite(track_image);
 track.SetX(W / 2 - track_image.GetWidth() / 2);
-track.SetY(H / 2 + 270);
+track.SetY(H / 2 + 200 * s);
 fill = Sprite();
 fill.SetX(W / 2 - track_image.GetWidth() / 2);
-fill.SetY(H / 2 + 270);
+fill.SetY(H / 2 + 200 * s);
 
 tick = 0;
 fun refresh_callback() {
     tick++;
-    pizza.SetImage(frame_image[Math.Int(tick / 2) % NFRAMES]);
+    f = Math.Int(tick / 2);  // 25 frames a second
+    if (f < NINTRO) logo.SetImage(intro[f]);
+    else logo.SetImage(loop[(f - NINTRO) % NLOOP]);
 }
 Plymouth.SetRefreshFunction(refresh_callback);
 
@@ -58,21 +75,22 @@ entry_sprite = Sprite();
 fun display_password_callback(prompt, n_bullets) {
     track.SetOpacity(0);
     fill.SetOpacity(0);
-    prompt_image = Image.Text(prompt, 1, 0.957, 0.902);
+    prompt_image = Image.Text(prompt, 0.969, 0.937, 0.898);
     prompt_sprite.SetImage(prompt_image);
     prompt_sprite.SetX(W / 2 - prompt_image.GetWidth() / 2);
-    prompt_sprite.SetY(H / 2 + 230);
+    prompt_sprite.SetY(H / 2 + 180 * s);
+    prompt_sprite.SetOpacity(1);
     entry_sprite.SetImage(entry_image);
     ex = W / 2 - entry_image.GetWidth() / 2;
-    ey = H / 2 + 260;
+    ey = H / 2 + 180 * s + 30;
     entry_sprite.SetX(ex);
     entry_sprite.SetY(ey);
     entry_sprite.SetOpacity(1);
     for (i = 0; bullets[i] || i < n_bullets; i++) {
         if (!bullets[i]) bullets[i] = Sprite(bullet_image);
-        bullets[i].SetX(ex + 16 + i * 22);
+        bullets[i].SetX(ex + 20 + i * 22);
         bullets[i].SetY(ey + entry_image.GetHeight() / 2 - 8);
-        if (i < n_bullets && i < 18) bullets[i].SetOpacity(1);
+        if (i < n_bullets && i < 17) bullets[i].SetOpacity(1);
         else bullets[i].SetOpacity(0);
     }
 }
@@ -90,7 +108,7 @@ Plymouth.SetDisplayNormalFunction(display_normal_callback);
 // ---- Status messages (e.g. disk checks) ----
 message_sprite = Sprite();
 fun message_callback(text) {
-    img = Image.Text(text, 1, 0.761, 0.239);
+    img = Image.Text(text, 0.878, 0.698, 0.353);
     message_sprite.SetImage(img);
     message_sprite.SetX(W / 2 - img.GetWidth() / 2);
     message_sprite.SetY(H - 60);
@@ -98,6 +116,6 @@ fun message_callback(text) {
 Plymouth.SetMessageFunction(message_callback);
 
 fun quit_callback() {
-    pizza.SetOpacity(0);
+    logo.SetOpacity(0);
 }
 Plymouth.SetQuitFunction(quit_callback);

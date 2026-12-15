@@ -1,0 +1,4 @@
+# Pizza Technologies OS: Plasma style. "default" is Breeze, which takes its
+# colours from the locked Pizza Technologies colour scheme in kdeglobals.
+[Theme][$i]
+name=default

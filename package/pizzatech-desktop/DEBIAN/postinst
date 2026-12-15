@@ -2,15 +2,28 @@
 set -e
 
 if [ "$1" = "configure" ]; then
-    # Boot animation
+    # Boot animation (also draws the disk-unlock prompt)
     THEME=/usr/share/plymouth/themes/pizzatech/pizzatech.plymouth
     update-alternatives --install /usr/share/plymouth/themes/default.plymouth \
         default.plymouth "$THEME" 200
     update-alternatives --set default.plymouth "$THEME"
     update-initramfs -u || true
 
-    # Desktop + login screen policy
-    dconf update || true
+    # "quiet splash" on the kernel command line (/etc/default/grub.d/90-pizzatech.cfg)
+    if [ -e /boot/grub/grub.cfg ] && command -v update-grub >/dev/null 2>&1; then
+        update-grub >/dev/null 2>&1 || true
+    fi
+
+    # First install, or upgrade from the 1.x GNOME edition: make the branded
+    # SDDM login screen the display manager and boot to the desktop
+    if dpkg --compare-versions "$2" lt 2.0.0; then
+        echo /usr/bin/sddm > /etc/X11/default-display-manager
+        systemctl enable --force sddm.service >/dev/null 2>&1 || true
+        systemctl set-default graphical.target >/dev/null 2>&1 || true
+    fi
+
+    # Install the Firefox snap once the laptop is online
+    systemctl enable pizzatech-browser.timer >/dev/null 2>&1 || true
 
     # Kernel hardening
     sysctl --system >/dev/null 2>&1 || true
