@@ -1,0 +1,13 @@
+## Pizza Technologies audit rules: who changed accounts, privileges, or security config
+-w /etc/passwd -p wa -k identity
+-w /etc/group -p wa -k identity
+-w /etc/shadow -p wa -k identity
+-w /etc/sudoers -p wa -k privilege
+-w /etc/sudoers.d/ -p wa -k privilege
+-w /etc/ssh/sshd_config -p wa -k sshd
+-w /etc/sysctl.d/ -p wa -k sysctl
+-w /etc/ufw/ -p wa -k firewall
+-w /etc/apparmor.d/ -p wa -k apparmor
+-w /var/log/auth.log -p wa -k authlog
+-a always,exit -F arch=b64 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k root-commands
+-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k kernel-modules

@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "remove" ]; then
+    update-alternatives --remove default.plymouth \
+        /usr/share/plymouth/themes/pizzatech/pizzatech.plymouth || true
+fi
+
+exit 0

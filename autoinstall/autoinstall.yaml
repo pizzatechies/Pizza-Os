@@ -1,0 +1,53 @@
+# Pizza Technologies OS - unattended Ubuntu Desktop install
+# Placed at the root of the install ISO by make-iso.sh.
+# BEFORE USE: replace every value marked CHANGE-ME (see README.md).
+autoinstall:
+  version: 1
+  interactive-sections: []   # fully unattended; list sections here to ask the user
+
+  locale: en_US.UTF-8
+  timezone: Africa/Nairobi
+  keyboard:
+    layout: us
+
+  # Local IT admin account. Staff should sign in with company accounts
+  # (Entra ID / Google via authd, or Active Directory via SSSD) - see README.
+  identity:
+    hostname: pizzatech-laptop
+    realname: Pizza Tech IT
+    username: pizzaadmin
+    # CHANGE-ME: generate with:  mkpasswd -m sha-512
+    password: "$6$CHANGE-ME$replace.this.with.a.real.sha512.hash"
+
+  # Full-disk encryption (LUKS) on LVM.
+  # CHANGE-ME: a shared install passphrase is only for the first boot;
+  # the first-boot step in README rotates it and escrows a per-device key.
+  storage:
+    layout:
+      name: lvm
+      password: "CHANGE-ME-initial-disk-passphrase"
+
+  codecs:
+    install: true
+  drivers:
+    install: true
+
+  updates: all
+
+  packages:
+    - ufw
+    - auditd
+    - apparmor-utils
+    - unattended-upgrades
+    - libpam-pwquality
+    - plymouth-themes
+    - dconf-cli
+
+  late-commands:
+    - mkdir -p /target/opt/pizzatech
+    - cp /cdrom/pizzatech/*.deb /target/opt/pizzatech/
+    - curtin in-target -- sh -c 'apt-get install -y /opt/pizzatech/pizzatech-desktop_*_all.deb'
+    # Remove the guest-style "initial setup" wizard; IT has configured everything
+    - curtin in-target -- sh -c 'apt-get purge -y gnome-initial-setup || true'
+
+  shutdown: reboot

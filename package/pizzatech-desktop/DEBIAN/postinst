@@ -1,0 +1,37 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ]; then
+    # Boot animation
+    THEME=/usr/share/plymouth/themes/pizzatech/pizzatech.plymouth
+    update-alternatives --install /usr/share/plymouth/themes/default.plymouth \
+        default.plymouth "$THEME" 200
+    update-alternatives --set default.plymouth "$THEME"
+    update-initramfs -u || true
+
+    # Desktop + login screen policy
+    dconf update || true
+
+    # Kernel hardening
+    sysctl --system >/dev/null 2>&1 || true
+
+    # Firewall: block all incoming, allow outgoing
+    ufw default deny incoming
+    ufw default allow outgoing
+    ufw --force enable
+
+    # Audit logging
+    systemctl enable --now auditd >/dev/null 2>&1 || true
+    augenrules --load >/dev/null 2>&1 || true
+
+    # Mandatory access control
+    systemctl enable --now apparmor >/dev/null 2>&1 || true
+
+    # Automatic security updates
+    systemctl enable --now unattended-upgrades >/dev/null 2>&1 || true
+
+    # Login banner for local consoles
+    cp /etc/issue.net /etc/issue
+fi
+
+exit 0

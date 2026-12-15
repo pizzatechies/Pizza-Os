@@ -1,0 +1,20 @@
+# Pizza Technologies desktop defaults (staff can't change locked keys)
+
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/pizzatech/pizzatech-light.png'
+picture-uri-dark='file:///usr/share/backgrounds/pizzatech/pizzatech-dark.png'
+picture-options='zoom'
+primary-color='#16100E'
+
+[org/gnome/desktop/screensaver]
+picture-uri='file:///usr/share/backgrounds/pizzatech/pizzatech-dark.png'
+picture-options='zoom'
+
+[org/gnome/desktop/interface]
+color-scheme='prefer-dark'
+accent-color='orange'
+gtk-theme='Yaru-red-dark'
+icon-theme='Yaru-red'
+
+[org/gnome/shell]
+favorite-apps=['firefox_firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.TextEditor.desktop', 'pizzatech-help.desktop']

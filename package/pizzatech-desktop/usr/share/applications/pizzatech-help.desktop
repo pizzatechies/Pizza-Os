@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Pizza Tech IT Help
+Comment=Contact Pizza Technologies IT support
+Exec=xdg-open https://help.pizzatechnologies.example
+Icon=/usr/share/pixmaps/pizzatech-logo-128.png
+Categories=Utility;

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Pizza Technologies
+Description=Spinning pizza boot animation for Pizza Technologies OS
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/pizzatech
+ScriptFile=/usr/share/plymouth/themes/pizzatech/pizzatech.script
