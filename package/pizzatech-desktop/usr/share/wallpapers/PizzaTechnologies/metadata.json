@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Pizza Technologies"
+            }
+        ],
+        "Id": "PizzaTechnologies",
+        "License": "Proprietary",
+        "Name": "Pizza Technologies"
+    }
+}

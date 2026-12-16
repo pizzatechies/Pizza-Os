@@ -1,0 +1,100 @@
+# Builds the public Pizza Technologies OS installer ISO from source and
+# publishes it as a GitHub release, for the download page at
+# https://pizzatechnologies.dpdns.org/os/download/
+#
+# Run it from the Actions tab: "Build and release the ISO" -> "Run workflow".
+# It makes the public edition (./make-iso.sh --public): no passwords inside, the
+# owner sets them during install and on first start. Never change this to a
+# --demo or staff build: those contain passwords and must not be published.
+#
+# The ISO is about 4 GB and GitHub allows 2 GB per release file, so it is
+# published in parts with a SHA256SUMS file. The release tag is v<version> from
+# package/pizzatech-desktop/DEBIAN/control; bump it to publish a new release.
+name: Build and release the ISO
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-iso
+  cancel-in-progress: false
+
+jobs:
+  iso:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: v
+        run: |
+          v=$(awk '/^Version:/ {print $2}' package/pizzatech-desktop/DEBIAN/control)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then
+            echo "::error::Release v$v already exists. Bump Version in package/pizzatech-desktop/DEBIAN/control first."
+            exit 1
+          fi
+
+      - name: Make room (the build needs about 15 GB)
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+                      /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xorriso squashfs-tools apt-utils dpkg-dev binutils curl openssl gpgv cpio
+
+      - name: Build the public ISO
+        run: ./make-iso.sh --public
+
+      - name: Split into parts under 2 GB and checksum
+        id: parts
+        run: |
+          v=${{ steps.v.outputs.version }}
+          iso=pizzatech-os-$v-amd64.iso
+          mkdir release
+          cd release || exit 1
+          split -b 1950000000 -a 1 --numeric-suffixes=1 "../dist/$iso" "$iso.part"
+          sha256sum "../dist/$iso" "$iso".part* | sed 's#\.\./dist/##' > SHA256SUMS
+          cat SHA256SUMS
+          echo "iso=$iso" >> "$GITHUB_OUTPUT"
+          echo "sha=$(awk 'NR==1 {print $1}' SHA256SUMS)" >> "$GITHUB_OUTPUT"
+          echo "count=$(ls "$iso".part* | wc -l)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the release
+        run: |
+          v=${{ steps.v.outputs.version }}
+          iso=${{ steps.parts.outputs.iso }}
+          win_parts=$(cd release && printf '%s\n' "$iso".part* | paste -sd+ -)
+          cat > notes.md <<EOF
+          Pizza Technologies OS $v: Ubuntu 26.04 LTS with KDE Plasma 6, the locked Pizza Technologies theme, full-disk encryption and hardened defaults.
+
+          **Download guide:** https://pizzatechnologies.dpdns.org/os/download/
+
+          ### Download and join
+          The ISO is over GitHub's 2 GB limit per file, so it comes in ${{ steps.parts.outputs.count }} parts. Download every \`.part\` file, then join them in order:
+
+          - Linux or macOS: \`cat $iso.part* > $iso\`
+          - Windows (Command Prompt): \`copy /b $win_parts $iso\`
+
+          SHA-256 of the joined ISO: \`${{ steps.parts.outputs.sha }}\` (also in \`SHA256SUMS\`)
+
+          ### Installing
+          - The installer only installs onto a **blank** disk of 25 GB or more, and stops if it can't find exactly one.
+          - The **Reinstall** boot entry **erases the only disk** of a single-disk PC. Don't choose it on a computer whose data you want to keep.
+          - During the install you choose your name, username and password. The first time the computer starts, you choose the passphrase that unlocks the encrypted disk.
+
+          Ubuntu is a trademark of Canonical Ltd. Pizza Technologies OS is built on Ubuntu and is not endorsed by Canonical.
+          EOF
+          gh release create "v$v" release/* \
+            --target "$GITHUB_SHA" \
+            --title "Pizza Technologies OS $v" \
+            --notes-file notes.md

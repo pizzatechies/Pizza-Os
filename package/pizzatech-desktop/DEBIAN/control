@@ -1,12 +1,18 @@
 Package: pizzatech-desktop
-Version: 1.0.0
+Version: 2.1.1
 Section: misc
 Priority: optional
 Architecture: all
+Protected: yes
 Maintainer: Pizza Technologies IT <it@pizzatechnologies.example>
-Depends: plymouth, plymouth-themes, dconf-cli, ufw, auditd, apparmor, apparmor-utils, unattended-upgrades, libpam-pwquality, initramfs-tools
-Description: Pizza Technologies OS branding and security baseline
- Turns a stock Ubuntu Desktop install into Pizza Technologies OS:
- spinning-pizza boot animation, branded login screen and wallpapers,
- locked desktop policies, kernel and network hardening, firewall,
- audit logging, password policy and automatic security updates.
+Depends: plymouth, plymouth-label, linux-initramfs-tool, sddm, layer-shell-qt, kwin-wayland, plasma-workspace, plasma-desktop, plasma-session-wayland, xwayland, breeze, breeze-cursor-theme, breeze-icon-theme, qml6-module-qtquick-controls, systemsettings, polkit-kde-agent-1, xdg-desktop-portal-kde, network-manager, plasma-nm, plasma-pa, pipewire-audio, powerdevil, kscreen, dolphin, konsole, fonts-noto-core, snapd, ufw, auditd, apparmor, apparmor-utils, unattended-upgrades, libpam-pwquality
+Recommends: kate, okular, gwenview, ark, kde-spectacle, kcalc, kinfocenter, plasma-systemmonitor, plasma-discover, bluedevil, print-manager, cups, kio-extras, ffmpegthumbs, kdegraphics-thumbnailers, kwalletmanager, libpam-kwallet5, ksshaskpass, plasma-browser-integration, plasma-disks, breeze-gtk-theme, kde-config-gtk-style, xdg-user-dirs, xdg-utils, kde-cli-tools, power-profiles-daemon, fwupd, libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-kf6, libreoffice-style-breeze
+Description: Pizza Technologies OS desktop, branding and security baseline
+ Turns a stock Ubuntu install into Pizza Technologies OS: a KDE Plasma
+ desktop in the company's black-and-gold theme, locked so it stays that way,
+ and the animated company logo at boot (including the disk-unlock prompt), at
+ sign-in and while the desktop starts. Also kernel and network hardening,
+ firewall, audit logging, password policy and automatic security updates.
+ .
+ The package is Protected: removing it needs an explicit override, because
+ that would remove the company theme and security baseline.

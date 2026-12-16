@@ -1,6 +1,6 @@
 [Plymouth Theme]
 Name=Pizza Technologies
-Description=Spinning pizza boot animation for Pizza Technologies OS
+Description=Pizza Technologies logo boot animation for Pizza Technologies OS
 ModuleName=script
 
 [script]

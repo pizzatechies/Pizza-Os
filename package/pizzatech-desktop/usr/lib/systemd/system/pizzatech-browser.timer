@@ -1,0 +1,9 @@
+[Unit]
+Description=Install the Firefox browser once the laptop is online (Pizza Technologies OS)
+ConditionPathExists=!/var/lib/pizzatech/browser-installed
+
+[Timer]
+OnBootSec=1min
+
+[Install]
+WantedBy=timers.target
